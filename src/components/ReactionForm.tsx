@@ -7,9 +7,11 @@ import {
   Settings2, 
   Sliders, 
   Atom, 
-  Database 
+  Database,
+  Grid3x3
 } from 'lucide-react';
 import { CalculationInput, NNInteractionType, DensityType, PresetReaction } from '../types/dfmsph';
+import { PeriodicTablePicker, SelectedElementPayload } from './PeriodicTablePicker';
 
 interface ReactionFormProps {
   input: CalculationInput;
@@ -31,6 +33,7 @@ export const ReactionForm: React.FC<ReactionFormProps> = ({
   selectedEngine = 'ts'
 }) => {
   const [showTuning, setShowTuning] = React.useState<boolean>(false);
+  const [pickerTarget, setPickerTarget] = React.useState<'proj' | 'targ' | null>(null);
 
   const resetTuningDefaults = () => {
     setInput(prev => ({
@@ -41,7 +44,7 @@ export const ReactionForm: React.FC<ReactionFormProps> = ({
       iter_up: 30,
       r00: 1.2,
       dr_density: 0.1,
-      rMax_density: 10.0,
+      rMax_density: 15.0,
       key_ex: 1,
       key_C: 1,
       vNN_scale: 1.0
@@ -73,6 +76,27 @@ export const ReactionForm: React.FC<ReactionFormProps> = ({
       handleTargChange('c', c);
       handleTargChange('a', 0.54);
     }
+  };
+
+  /* Load element defaults into the active nucleus; recompute c and a for Fermi densities */
+  const handleSelectElement = (el: SelectedElementPayload) => {
+    if (!pickerTarget) return;
+    const key = pickerTarget;
+    setInput(prev => {
+      const current = prev[key];
+      const shouldEstimate = current.densityType === '2pf' || current.densityType === '3pf';
+      return {
+        ...prev,
+        [key]: {
+          ...current,
+          name: `${el.A}${el.symbol}`,
+          Z: el.Z,
+          A: el.A,
+          c: shouldEstimate ? Number((1.07 * Math.pow(el.A, 1 / 3)).toFixed(3)) : current.c,
+          a: shouldEstimate ? 0.54 : current.a
+        }
+      };
+    });
   };
 
   const E_cm = Number(((input.energyLab * input.targ.A) / (input.proj.A + input.targ.A)).toFixed(2));
@@ -116,17 +140,28 @@ export const ReactionForm: React.FC<ReactionFormProps> = ({
         
         {/* Projectile Nucleus (1) */}
         <div className="bg-[#09090b] rounded-lg p-4 border border-gray-800 space-y-3">
-          <div className="flex items-center justify-between border-b border-gray-800 pb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 pb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-400 flex items-center space-x-2">
               <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.6)]"></span>
               <span>Projectile Nucleus (A1)</span>
             </span>
-            <button
-              onClick={() => autoEstimateParams(true)}
-              className="text-[10px] text-cyan-400 hover:underline font-mono uppercase tracking-wider"
-            >
-              Auto-Estimate (c, a)
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setPickerTarget('proj')}
+                className="text-[10px] text-cyan-400 hover:underline font-mono uppercase tracking-wider flex items-center gap-1"
+              >
+                <Grid3x3 className="w-3 h-3" />
+                <span>Periodic Table</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => autoEstimateParams(true)}
+                className="text-[10px] text-cyan-400 hover:underline font-mono uppercase tracking-wider"
+              >
+                Auto-Estimate (c, a)
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2">
@@ -198,17 +233,28 @@ export const ReactionForm: React.FC<ReactionFormProps> = ({
 
         {/* Target Nucleus (2) */}
         <div className="bg-[#09090b] rounded-lg p-4 border border-gray-800 space-y-3">
-          <div className="flex items-center justify-between border-b border-gray-800 pb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 pb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-purple-400 flex items-center space-x-2">
               <span className="w-2 h-2 rounded-full bg-purple-400 shadow-[0_0_6px_rgba(192,132,252,0.6)]"></span>
               <span>Target Nucleus (A₂)</span>
             </span>
-            <button
-              onClick={() => autoEstimateParams(false)}
-              className="text-[10px] text-purple-400 hover:underline font-mono uppercase tracking-wider"
-            >
-              Auto-Estimate (c, a)
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setPickerTarget('targ')}
+                className="text-[10px] text-purple-400 hover:underline font-mono uppercase tracking-wider flex items-center gap-1"
+              >
+                <Grid3x3 className="w-3 h-3" />
+                <span>Periodic Table</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => autoEstimateParams(false)}
+                className="text-[10px] text-purple-400 hover:underline font-mono uppercase tracking-wider"
+              >
+                Auto-Estimate (c, a)
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2">
@@ -413,8 +459,8 @@ export const ReactionForm: React.FC<ReactionFormProps> = ({
 
               {/* Density Cutoff Crup */}
               <div>
-                <label className="block text-[10px] uppercase font-mono text-gray-400 mb-1" title="Real-space density integration cutoff multiplier Crup">
-                  Density Cutoff Crup (× r_bar)
+                <label className="block text-[10px] uppercase font-mono text-gray-400 mb-1" title="Folding integrals are cut off at Crup × R0, where R0 = r00·A^(1/3) is the nuclear radius">
+                  Density Cutoff Crup (× R₀ = r₀₀·A^⅓)
                 </label>
                 <input
                   type="number"
@@ -490,37 +536,38 @@ export const ReactionForm: React.FC<ReactionFormProps> = ({
                   onChange={e => setInput(prev => ({ ...prev, key_ex: parseInt(e.target.value) ?? 1 }))}
                   className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1.5 text-xs text-gray-200 font-mono outline-none focus:border-amber-500"
                 >
-                  <option value={1}>1: Knock-on Exchange Included</option>
-                  <option value={0}>0: Direct Potential Only</option>
+                  <option value={1}>1: Finite-range exchange (self-consistent)</option>
+                  <option value={0}>0: Zero-range exchange (δ approximation)</option>
                 </select>
               </div>
 
               {/* Coulomb Potential Switch key_C */}
               <div>
                 <label className="block text-[10px] uppercase font-mono text-gray-400 mb-1">
-                  Coulomb Potential (key_C)
+                  Coulomb Exchange (key_C)
                 </label>
                 <select
                   value={input.key_C ?? 1}
                   onChange={e => setInput(prev => ({ ...prev, key_C: parseInt(e.target.value) ?? 1 }))}
                   className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1.5 text-xs text-gray-200 font-mono outline-none focus:border-amber-500"
                 >
-                  <option value={1}>1: Folded/Charge Coulomb</option>
-                  <option value={0}>0: Nuclear Potential Only</option>
+                  <option value={1}>1: Direct + exchange Coulomb</option>
+                  <option value={0}>0: Direct Coulomb only</option>
                 </select>
               </div>
 
               {/* Potential Strength Scale Factor vNN_scale */}
               <div>
-                <label className="block text-[10px] uppercase font-mono text-gray-400 mb-1" title="Overall potential strength scale factor N_v">
-                  Potential Scale N_v
+                <label className="block text-[10px] uppercase font-mono text-gray-400 mb-1" title={selectedEngine === 'c' ? "The native DFMSPH22 C code has no strength scale factor; this applies only to the JS/TS engine" : "Overall potential strength scale factor N_v"}>
+                  Potential Scale N_v{selectedEngine === 'c' ? ' (JS engine only)' : ''}
                 </label>
                 <input
                   type="number"
                   step="0.05"
                   value={input.vNN_scale ?? 1.0}
+                  disabled={selectedEngine === 'c'}
                   onChange={e => setInput(prev => ({ ...prev, vNN_scale: parseFloat(e.target.value) || 1.0 }))}
-                  className="w-full bg-gray-900 border border-gray-700 rounded px-2.5 py-1.5 text-xs text-amber-400 font-mono outline-none focus:border-amber-500"
+                  className="w-full bg-gray-900 border border-gray-700 rounded px-2.5 py-1.5 text-xs text-amber-400 font-mono outline-none focus:border-amber-500 disabled:opacity-40 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -553,6 +600,16 @@ export const ReactionForm: React.FC<ReactionFormProps> = ({
           )}
         </button>
       </div>
+
+      {/* Periodic Table Modal Picker */}
+      <PeriodicTablePicker
+        isOpen={pickerTarget !== null}
+        onClose={() => setPickerTarget(null)}
+        onSelect={handleSelectElement}
+        accent={pickerTarget === 'targ' ? 'purple' : 'cyan'}
+        title={pickerTarget === 'targ' ? 'Select Target Nucleus (A₂)' : 'Select Projectile Nucleus (A1)'}
+        selectedZ={pickerTarget === 'targ' ? input.targ.Z : pickerTarget === 'proj' ? input.proj.Z : undefined}
+      />
 
     </div>
   );

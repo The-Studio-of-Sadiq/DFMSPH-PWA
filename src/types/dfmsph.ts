@@ -41,9 +41,9 @@ export interface CalculationInput {
   iter_up?: number;     /* Max exchange iteration count (default 30) */
   r00?: number;          /* Nuclear radius parameter r00 (default 1.20 fm) */
   dr_density?: number;   /* Density table radial step dr in fm (default 0.10 fm) */
-  rMax_density?: number; /* Density table max radius rMax in fm (default 10.0 fm) */
-  key_ex?: number;       /* Knock-on exchange switch: 1 = Included, 0 = Direct only */
-  key_C?: number;        /* Coulomb potential switch: 1 = Folded, 0 = Nuclear only */
+  rMax_density?: number; /* Density table max radius rMax in fm (default 15.0 fm; the C engine never uses less than max(15, Crup*r00*A^(1/3)+4)) */
+  key_ex?: number;       /* Knock-on exchange switch: 1 = finite-range, 0 = zero-range (delta) */
+  key_C?: number;        /* Coulomb potential switch: Coulomb exchange: 1 = direct + exchange, 0 = direct only */
   vNN_scale?: number;    /* Re-normalization / strength scale factor for V_df (default 1.0) */
 }
 
