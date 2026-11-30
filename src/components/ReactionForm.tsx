@@ -10,7 +10,7 @@ import {
   Database,
   Grid3x3
 } from 'lucide-react';
-import { CalculationInput, NNInteractionType, DensityType, PresetReaction } from '../types/dfmsph';
+import { CalculationInput, NNInteractionType, DensityType, PresetReaction, NucleusConfig } from '../types/dfmsph';
 import { PeriodicTablePicker, SelectedElementPayload } from './PeriodicTablePicker';
 
 interface ReactionFormProps {
@@ -78,22 +78,38 @@ export const ReactionForm: React.FC<ReactionFormProps> = ({
     }
   };
 
-  /* Load element defaults into the active nucleus; recompute c and a for Fermi densities */
+  /* Load element defaults into the active nucleus.
+   * Presets carry measured density parameters, which beat the c = 1.07·A^(1/3) estimate. */
+  const findPresetNucleus = (Z: number, A: number): NucleusConfig | undefined => {
+    for (const p of presets) {
+      for (const nuc of [p.input.proj, p.input.targ]) {
+        if (nuc.Z === Z && nuc.A === A) return nuc;
+      }
+    }
+    return undefined;
+  };
+
   const handleSelectElement = (el: SelectedElementPayload) => {
     if (!pickerTarget) return;
     const key = pickerTarget;
+    const known = findPresetNucleus(el.Z, el.A);
     setInput(prev => {
+      if (known) return { ...prev, [key]: { ...known } };
       const current = prev[key];
-      const shouldEstimate = current.densityType === '2pf' || current.densityType === '3pf';
+      const base = { name: `${el.A}${el.symbol}`, Z: el.Z, A: el.A };
+      /* HO shapes only suit light nuclei: keep HO there but drop the old nucleus's b_ho/alpha_ho so they are re-estimated */
+      if (current.densityType === 'ho' && el.A <= 16) {
+        return { ...prev, [key]: { ...base, densityType: 'ho', c: current.c, a: current.a, w: current.w } };
+      }
+      /* Otherwise a Fermi shape with c and a estimated from A (3pF keeps its w) */
       return {
         ...prev,
         [key]: {
-          ...current,
-          name: `${el.A}${el.symbol}`,
-          Z: el.Z,
-          A: el.A,
-          c: shouldEstimate ? Number((1.07 * Math.pow(el.A, 1 / 3)).toFixed(3)) : current.c,
-          a: shouldEstimate ? 0.54 : current.a
+          ...base,
+          densityType: current.densityType === '3pf' ? '3pf' : '2pf',
+          c: Number((1.07 * Math.pow(el.A, 1 / 3)).toFixed(3)),
+          a: 0.54,
+          w: current.densityType === '3pf' ? current.w : 0
         }
       };
     });
